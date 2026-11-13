@@ -1,17 +1,26 @@
-# payment_tracker_app
+# Payment Buzzer
 
-A new Flutter project.
+Flutter payment tracking app with SMS tracking and spoken notification services.
 
-## Getting Started
+## Project setup
 
-This project is a starting point for a Flutter application.
+Use a Flutter SDK compatible with the Dart constraint in `pubspec.yaml`.
 
-A few resources to get you started if this is your first Flutter project:
+```sh
+flutter pub get
+flutter run
+```
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+## App behavior
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+At startup, the app configures portrait orientation, initializes the SMS tracker and voice services, and restores the saved theme preference. The interface uses light and dark themes.
+
+## Build
+
+Use the standard Flutter build command for your target platform, for example:
+
+```sh
+flutter build apk
+```
+
+Review platform permissions and service configuration before installing on a device. SMS access and background behavior depend on platform permissions and Android configuration.
