@@ -11,9 +11,16 @@ class VoiceService {
 
   FlutterTts? _flutterTts;
   bool _isInitialized = false;
+  Future<void>? _initialization;
 
-  Future<void> init() async {
-    if (_isInitialized && _flutterTts != null) return;
+  Future<void> init() {
+    if (_isInitialized && _flutterTts != null) return Future.value();
+    return _initialization ??= _initialize().whenComplete(() {
+      _initialization = null;
+    });
+  }
+
+  Future<void> _initialize() async {
     try {
       if (_flutterTts == null) {
         _flutterTts = FlutterTts();
@@ -33,8 +40,8 @@ class VoiceService {
         await _flutterTts!.setVolume(1.0);
         await _flutterTts!.setSpeechRate(0.5);
         await _flutterTts!.setPitch(1.0);
-        // Avoid awaitSpeakCompletion on Android to prevent method channel blocking/hanging
-        await _flutterTts!.awaitSpeakCompletion(false);
+        // Keep the speaking screen state in sync with the end of the utterance.
+        await _flutterTts!.awaitSpeakCompletion(true);
 
         if (Platform.isAndroid) {
           // 0 = QUEUE_FLUSH: immediately interrupt any prior audio and speak
@@ -81,12 +88,12 @@ class VoiceService {
     final currencyName = (currencySymbol == '₹')
         ? 'rupees'
         : (currencySymbol == '\$')
-            ? 'dollars'
-            : (currencySymbol == '€')
-                ? 'euros'
-                : (currencySymbol == '£')
-                    ? 'pounds'
-                    : 'rupees';
+        ? 'dollars'
+        : (currencySymbol == '€')
+        ? 'euros'
+        : (currencySymbol == '£')
+        ? 'pounds'
+        : 'rupees';
 
     if (decimalPart > 0) {
       return '$intPart $currencyName and $decimalPart paise';
@@ -105,12 +112,15 @@ class VoiceService {
     String currencySymbol = '₹',
     String language = 'en-IN',
   }) {
-    final amountWords =
-        _formatAmountForSpeech(amount, currencySymbol: currencySymbol);
+    final amountWords = _formatAmountForSpeech(
+      amount,
+      currencySymbol: currencySymbol,
+    );
 
     final cleanSource = source.trim().isEmpty ? 'account' : source.trim();
     final cleanPayer = payer.trim();
-    final hasPayer = cleanPayer.isNotEmpty &&
+    final hasPayer =
+        cleanPayer.isNotEmpty &&
         cleanPayer.toLowerCase() != 'customer' &&
         cleanPayer.toLowerCase() != 'walk-in customer' &&
         cleanPayer.toLowerCase() != 'unknown';
@@ -140,48 +150,27 @@ class VoiceService {
     final isEnabled = await PreferencesService().isVoiceAlertEnabled();
     if (!isEnabled) return false;
 
-    await init();
-    if (_flutterTts == null) return false;
-
-    try {
-      final language = await PreferencesService().getVoiceLanguage();
-      await _applyLanguage(language);
-
-      final speechText = buildAnnouncementText(
-        amount: payment.amount,
-        source: payment.source,
-        payer: payment.payer,
-        currencySymbol: currencySymbol,
-        language: language,
-      );
-
-      await _flutterTts!.setVolume(1.0);
-      final dynamic result = await _flutterTts!.speak(speechText, focus: true);
-      return result == 1 || result == true;
-    } catch (e) {
-      debugPrint('Voice announcement error: $e');
-      return false;
-    }
+    final language = await PreferencesService().getVoiceLanguage();
+    final speechText = buildAnnouncementText(
+      amount: payment.amount,
+      source: payment.source,
+      payer: payment.payer,
+      currencySymbol: currencySymbol,
+      language: language,
+    );
+    return _speak(speechText, language);
   }
 
-  /// Convert custom text directly to audio via inbuilt TTS
+  /// Convert custom text directly to audio via the device's speech engine.
   Future<bool> speakText(String text, {String? customLanguage}) async {
-    await init();
-    if (_flutterTts == null) return false;
-    try {
-      final lang = customLanguage ?? await PreferencesService().getVoiceLanguage();
-      await _applyLanguage(lang);
-
-      await _flutterTts!.setVolume(1.0);
-      final dynamic result = await _flutterTts!.speak(text, focus: true);
-      return result == 1 || result == true;
-    } catch (e) {
-      debugPrint('Speak text error: $e');
-      return false;
-    }
+    final trimmedText = text.trim();
+    if (trimmedText.isEmpty) return false;
+    final language =
+        customLanguage ?? await PreferencesService().getVoiceLanguage();
+    return _speak(trimmedText, language);
   }
 
-  /// Test speak a sample soundbox message
+  /// Test speak a sample soundbox message.
   Future<bool> testVoiceAnnouncement({
     String? customLanguage,
     String currencySymbol = '₹',
@@ -189,27 +178,30 @@ class VoiceService {
     String payer = 'Rahul Sharma',
     double amount = 500.0,
   }) async {
+    final language =
+        customLanguage ?? await PreferencesService().getVoiceLanguage();
+    final speechText = buildAnnouncementText(
+      amount: amount,
+      source: source,
+      payer: payer,
+      currencySymbol: currencySymbol,
+      language: language,
+    );
+    return _speak(speechText, language);
+  }
+
+  Future<bool> _speak(String text, String language) async {
     await init();
-    if (_flutterTts == null) return false;
+    final tts = _flutterTts;
+    if (tts == null || text.trim().isEmpty) return false;
 
     try {
-      final lang =
-          customLanguage ?? await PreferencesService().getVoiceLanguage();
-      await _applyLanguage(lang);
-
-      final speechText = buildAnnouncementText(
-        amount: amount,
-        source: source,
-        payer: payer,
-        currencySymbol: currencySymbol,
-        language: lang,
-      );
-
-      await _flutterTts!.setVolume(1.0);
-      final dynamic result = await _flutterTts!.speak(speechText, focus: true);
+      await _applyLanguage(language);
+      await tts.setVolume(1.0);
+      final dynamic result = await tts.speak(text, focus: true);
       return result == 1 || result == true;
     } catch (e) {
-      debugPrint('Test voice announcement error: $e');
+      debugPrint('Voice playback error: $e');
       return false;
     }
   }

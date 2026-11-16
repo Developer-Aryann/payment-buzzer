@@ -33,7 +33,9 @@ class _ProfileTabState extends State<ProfileTab> with WidgetsBindingObserver {
   bool _voiceAlertEnabled = true;
   String _voiceLanguage = 'en-IN';
   bool _isSpeakingDemo = false;
+  bool _isSpeakingText = false;
   bool _isNotificationListenerActive = false;
+  final TextEditingController _speechTextController = TextEditingController();
 
   @override
   void initState() {
@@ -45,6 +47,7 @@ class _ProfileTabState extends State<ProfileTab> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _speechTextController.dispose();
     super.dispose();
   }
 
@@ -76,6 +79,32 @@ class _ProfileTabState extends State<ProfileTab> with WidgetsBindingObserver {
         _isLoading = false;
       });
     }
+  }
+
+  Future<void> _playTypedText() async {
+    final text = _speechTextController.text.trim();
+    if (text.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Enter some text to play audio.')),
+      );
+      return;
+    }
+
+    setState(() => _isSpeakingText = true);
+    final success = await VoiceService().speakText(
+      text,
+      customLanguage: _voiceLanguage,
+    );
+    if (!mounted) return;
+    setState(() => _isSpeakingText = false);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(success
+            ? 'Text audio finished.'
+            : 'Audio could not play. Check your device speech engine and volume.'),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
   }
 
   void _showEditProfileDialog() {
@@ -466,11 +495,11 @@ class _ProfileTabState extends State<ProfileTab> with WidgetsBindingObserver {
                                 items: const [
                                   DropdownMenuItem(
                                     value: 'en-IN',
-                                    child: Text('English (en-IN)'),
+                                    child: Text('English'),
                                   ),
                                   DropdownMenuItem(
                                     value: 'hi-IN',
-                                    child: Text('Hindi (hi-IN)'),
+                                    child: Text('Hindi'),
                                   ),
                                 ],
                                 onChanged: (val) async {
@@ -524,7 +553,6 @@ class _ProfileTabState extends State<ProfileTab> with WidgetsBindingObserver {
                       onTap: _isSpeakingDemo
                           ? null
                           : () async {
-                              final messenger = ScaffoldMessenger.of(context);
                               setState(() => _isSpeakingDemo = true);
                               final success = await VoiceService().testVoiceAnnouncement(
                                 customLanguage: _voiceLanguage,
@@ -533,38 +561,63 @@ class _ProfileTabState extends State<ProfileTab> with WidgetsBindingObserver {
                                 payer: 'Rahul Sharma',
                                 amount: 500.0,
                               );
-                              messenger.showSnackBar(
+                              if (!context.mounted) return;
+                              setState(() => _isSpeakingDemo = false);
+                              ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(
-                                  content: Row(
-                                    children: [
-                                      Icon(
-                                        success
-                                            ? Icons.check_circle_rounded
-                                            : Icons.info_outline_rounded,
-                                        color: Colors.white,
-                                        size: 20,
-                                      ),
-                                      const SizedBox(width: 10),
-                                      const Expanded(
-                                        child: Text(
-                                          'Playing Voice Alert: "You have received ₹500 from Rahul Sharma in your Google Pay account"',
-                                        ),
-                                      ),
-                                    ],
-                                  ),
+                                  content: Text(success
+                                      ? 'Sample voice alert finished.'
+                                      : 'Audio could not play. Check your device speech engine and volume.'),
                                   backgroundColor: success
                                       ? AppTheme.primaryDark
                                       : Colors.blueGrey,
                                   behavior: SnackBarBehavior.floating,
-                                  duration: const Duration(seconds: 4),
                                 ),
                               );
-                              // Keep indicator active during speech and release cleanly
-                              await Future.delayed(const Duration(milliseconds: 3500));
-                              if (mounted) {
-                                setState(() => _isSpeakingDemo = false);
-                              }
                             },
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          const Text(
+                            'Text to Audio',
+                            style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                          ),
+                          const SizedBox(height: 8),
+                          TextField(
+                            controller: _speechTextController,
+                            minLines: 2,
+                            maxLines: 4,
+                            textCapitalization: TextCapitalization.sentences,
+                            decoration: const InputDecoration(
+                              hintText: 'Type a message to hear it spoken',
+                              border: OutlineInputBorder(),
+                              isDense: true,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          FilledButton.icon(
+                            onPressed: _isSpeakingText ? null : _playTypedText,
+                            icon: _isSpeakingText
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : const Icon(Icons.volume_up_rounded),
+                            label: Text(_isSpeakingText ? 'Speaking…' : 'Play Text'),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: AppTheme.primaryGreen,
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ],
                 ],
